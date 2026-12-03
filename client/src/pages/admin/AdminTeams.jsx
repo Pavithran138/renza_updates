@@ -8,7 +8,8 @@ const AdminTeams = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [editData, setEditData] = useState(null);
   const [newMemberToAdd, setNewMemberToAdd] = useState('');
-  
+  const [workspacePromptTeam, setWorkspacePromptTeam] = useState(null);
+
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -100,15 +101,33 @@ const AdminTeams = () => {
               <tr><td colSpan="4" className="py-8 text-center text-slate-400 font-bold">No teams found.</td></tr>
             ) : (
               filteredTeams.map((team) => (
-                <tr key={team._id} onClick={() => navigate(`/admin/teams/${team._id}`)} className="hover:bg-slate-50 transition-colors cursor-pointer">
+                <tr key={team._id} className="hover:bg-slate-50 transition-colors">
                   <td className="py-4 px-6 font-bold text-black border-r border-slate-100">{team.name}</td>
                   <td className="py-4 px-6 text-slate-600 border-r border-slate-100">{team.specialty || 'General Operations'}</td>
                   <td className="py-4 px-6 text-slate-800 font-black border-r border-slate-100">{(team.members || []).length} Staff Assigned</td>
                   <td className="py-4 px-6 text-center">
                     <div className="flex items-center justify-center gap-4">
-                      <button onClick={(e) => { e.stopPropagation(); setEditData(team); }} className="text-blue-500 hover:text-blue-700 p-1.5 border border-transparent hover:border-blue-100 rounded-none transition-colors" title="Edit Team"><svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg></button>
-                      <button onClick={(e) => handleDelete(e, team._id)} className="text-rose-500 hover:text-rose-700 p-1.5 border border-transparent hover:border-rose-100 rounded-none transition-colors" title="Delete Team"><svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg></button>
-                      <button onClick={(e) => { e.stopPropagation(); navigate(`/admin/teams/${team._id}`); }} className="text-slate-500 hover:text-black p-1.5 border border-transparent hover:border-slate-200 rounded-none transition-colors" title="View Details"><svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg></button>
+                      <button
+                        onClick={() => setEditData(team)}
+                        className="text-blue-500 hover:text-blue-700 p-1.5 border border-transparent hover:border-blue-100 rounded-none transition-colors cursor-pointer"
+                        title="Edit Team"
+                      >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                      </button>
+                      <button
+                        onClick={(e) => handleDelete(e, team._id)}
+                        className="text-rose-500 hover:text-rose-700 p-1.5 border border-transparent hover:border-rose-100 rounded-none transition-colors cursor-pointer"
+                        title="Delete Team"
+                      >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                      </button>
+                      <button
+                        onClick={() => setWorkspacePromptTeam(team)}
+                        className="text-slate-600 hover:text-[#F97316] p-1.5 border border-transparent hover:border-orange-200 rounded-none transition-colors cursor-pointer"
+                        title="Open Team Chat & Workspace"
+                      >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" /></svg>
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -118,6 +137,46 @@ const AdminTeams = () => {
         </table>
       </div>
 
+      {/* ENTER WORKSPACE & CHAT CONFIRMATION POPUP */}
+      {workspacePromptTeam && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-none border border-slate-300 w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="bg-black px-6 py-4 flex justify-between items-center">
+              <h2 className="text-xs font-black uppercase tracking-widest text-white">Team Workspace Access</h2>
+              <button
+                onClick={() => setWorkspacePromptTeam(null)}
+                className="text-white hover:text-[#F97316] font-bold text-sm cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="p-6 bg-white">
+              <p className="text-[10px] font-black uppercase tracking-widest text-[#F97316] mb-1">
+                {workspacePromptTeam.specialty || 'General Operations'}
+              </p>
+              <h3 className="text-xl font-black text-black uppercase mb-3">{workspacePromptTeam.name}</h3>
+              <p className="text-xs font-bold text-slate-600 leading-relaxed">
+                Enter this squad&apos;s roster management and internal collaboration chat ({(workspacePromptTeam.members || []).length} members assigned)?
+              </p>
+            </div>
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-3">
+              <button
+                onClick={() => setWorkspacePromptTeam(null)}
+                className="px-5 py-2.5 bg-white border border-slate-300 text-slate-700 text-[10px] font-black uppercase tracking-widest hover:bg-slate-100 rounded-none cursor-pointer transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => navigate(`/admin/teams/${workspacePromptTeam._id}`)}
+                className="px-6 py-2.5 bg-black hover:bg-[#F97316] text-white text-[10px] font-black uppercase tracking-widest rounded-none cursor-pointer transition-colors"
+              >
+                Enter Chat
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {editData && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-none w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
@@ -125,17 +184,17 @@ const AdminTeams = () => {
               <h2 className="text-xl font-black text-black">Edit Squad & Members</h2>
               <button onClick={() => { setEditData(null); setNewMemberToAdd(''); }} className="text-slate-400 hover:text-[#F97316] font-bold text-xl cursor-pointer">✕</button>
             </div>
-            
+
             <div className="p-8 overflow-y-auto flex-1">
               <form id="editTeamForm" onSubmit={handleUpdate} className="space-y-8">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
                     <label className="block text-[10px] font-extrabold uppercase tracking-widest text-slate-500 mb-2">Squad Name *</label>
-                    <input type="text" required value={editData.name} onChange={e => setEditData({...editData, name: e.target.value})} className="w-full bg-white border border-slate-300 p-3 rounded-none text-sm focus:ring-2 focus:ring-[#F97316] outline-none font-bold text-black" />
+                    <input type="text" required value={editData.name} onChange={e => setEditData({ ...editData, name: e.target.value })} className="w-full bg-white border border-slate-300 p-3 rounded-none text-sm focus:ring-2 focus:ring-[#F97316] outline-none font-bold text-black" />
                   </div>
                   <div>
                     <label className="block text-[10px] font-extrabold uppercase tracking-widest text-slate-500 mb-2">Specialty Focus</label>
-                    <input type="text" value={editData.specialty} onChange={e => setEditData({...editData, specialty: e.target.value})} className="w-full bg-white border border-slate-300 p-3 rounded-none text-sm focus:ring-2 focus:ring-[#F97316] outline-none font-bold text-black" />
+                    <input type="text" value={editData.specialty} onChange={e => setEditData({ ...editData, specialty: e.target.value })} className="w-full bg-white border border-slate-300 p-3 rounded-none text-sm focus:ring-2 focus:ring-[#F97316] outline-none font-bold text-black" />
                   </div>
                 </div>
 
@@ -168,7 +227,7 @@ const AdminTeams = () => {
                 </div>
               </form>
             </div>
-            
+
             <div className="p-8 border-t border-slate-300 bg-slate-50 flex justify-end gap-4 shrink-0">
               <button type="button" onClick={() => { setEditData(null); setNewMemberToAdd(''); }} className="px-6 py-3 bg-white border border-slate-300 text-slate-600 font-bold rounded-none text-sm hover:bg-slate-100 cursor-pointer transition-colors">Cancel</button>
               <button type="submit" form="editTeamForm" className="px-8 py-3 bg-black hover:bg-[#F97316] text-white font-black uppercase tracking-widest rounded-none text-sm shadow-md transition-colors cursor-pointer">Save Changes</button>

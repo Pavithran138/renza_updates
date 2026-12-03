@@ -9,6 +9,10 @@ const MemberTeamTasks = () => {
   const [updateText, setUpdateText] = useState('');
   const [updateLink, setUpdateLink] = useState('');
 
+  // Search & Status Filter States
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+
   const currentUser = JSON.parse(sessionStorage.getItem('currentUser')) || {};
 
   useEffect(() => {
@@ -27,7 +31,6 @@ const MemberTeamTasks = () => {
 
       let userTeam = null;
       
-      // FIX: Bulletproof member matching logic
       for (let team of allTeams) {
         if (!team.members || !Array.isArray(team.members)) continue;
         
@@ -52,7 +55,6 @@ const MemberTeamTasks = () => {
       setMyTeamName(userTeam || 'No Team Assigned');
 
       if (userTeam) {
-        // Filter tasks explicitly assigned to this exact team name string
         const tTasks = allTasks.filter(t => t.assignedTo === userTeam);
         setTeamTasks(tTasks);
       } else {
@@ -102,6 +104,14 @@ const MemberTeamTasks = () => {
     }
   };
 
+  // Filter team tasks based on search & status
+  const displayedTeamTasks = teamTasks.filter(task => {
+    const matchesSearch = (task.title || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                          (task.client || '').toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesStatus = statusFilter === 'ALL' || task.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
   return (
     <div className="p-10 max-w-7xl mx-auto space-y-8 bg-slate-50 min-h-screen font-sans">
       <div className="border-b border-slate-200 pb-6 flex justify-between items-end">
@@ -111,6 +121,29 @@ const MemberTeamTasks = () => {
         </div>
         <div className="bg-emerald-100 text-emerald-800 px-4 py-2 rounded-xl text-sm font-black border border-emerald-200">
           Squad: {myTeamName}
+        </div>
+      </div>
+
+      {/* CLEAN SEARCH & STATUS FILTER BAR */}
+      <div className="flex flex-col sm:flex-row justify-between items-center bg-white border border-slate-200 p-4 rounded-2xl shadow-sm gap-4">
+        <input 
+          type="text"
+          placeholder="Search squad task..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          className="w-full sm:w-80 bg-slate-50 border border-slate-200 p-2.5 text-xs font-bold outline-none focus:ring-2 focus:ring-emerald-500 rounded-xl"
+        />
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Filter Status:</span>
+          {['ALL', 'Pending', 'In Progress', 'Completed'].map(st => (
+            <button
+              key={st}
+              onClick={() => setStatusFilter(st)}
+              className={`px-3 py-1.5 text-[10px] font-black uppercase tracking-widest border rounded-lg transition-colors ${statusFilter === st ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+            >
+              {st}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -127,10 +160,10 @@ const MemberTeamTasks = () => {
           <tbody className="divide-y divide-slate-100 text-sm">
             {myTeamName === 'No Team Assigned' ? (
               <tr><td colSpan="4" className="text-center py-12 text-slate-400 font-medium">You have not been assigned to a team yet.</td></tr>
-            ) : teamTasks.length === 0 ? (
-              <tr><td colSpan="4" className="text-center py-12 text-slate-400 font-medium">No tasks assigned to your squad yet.</td></tr>
+            ) : displayedTeamTasks.length === 0 ? (
+              <tr><td colSpan="4" className="text-center py-12 text-slate-400 font-medium">No tasks found matching your criteria.</td></tr>
             ) : (
-              teamTasks.map(task => (
+              displayedTeamTasks.map(task => (
                 <tr key={task._id} className="hover:bg-slate-50 transition-colors">
                   <td className="py-4 px-6 font-bold text-slate-900">{task.title}</td>
                   <td className="py-4 px-6 font-semibold text-slate-600">{task.client || 'Internal Operations'}</td>

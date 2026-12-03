@@ -7,7 +7,6 @@ const AdminClientTasks = () => {
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // NEW: Search & Filter State
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
 
@@ -45,7 +44,6 @@ const AdminClientTasks = () => {
     }
   };
 
-  // NEW: Filter Logic (includes Client Name)
   const filteredTasks = tasks.filter(task => {
     const searchLower = searchTerm.toLowerCase();
     const matchesSearch = 
@@ -61,20 +59,19 @@ const AdminClientTasks = () => {
   return (
     <div className="p-6 sm:p-10 w-full mx-auto font-sans text-slate-800 bg-[#F4F6F8] min-h-screen">
       
-      <div className="flex justify-between items-center mb-8">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
         <div>
           <h1 className="text-3xl font-black text-black tracking-tight">Client Tasks</h1>
           <p className="text-xs font-bold text-slate-500 uppercase tracking-widest mt-1">Manage external client deliverables</p>
         </div>
         <button
-          onClick={() => navigate('/admin/tasks/add')}
-          className="px-6 py-3 bg-black text-white text-[11px] font-black uppercase tracking-widest hover:bg-[#F97316] transition-colors rounded-none shadow-sm cursor-pointer"
+          onClick={() => navigate('/admin/tasks/client/add')}
+          className="px-6 py-3 bg-black text-white text-[11px] font-black uppercase tracking-widest hover:bg-[#F97316] transition-colors rounded-none shadow-sm cursor-pointer shrink-0"
         >
-          + Add New Task
+          + Add Client Task
         </button>
       </div>
 
-      {/* NEW: SEARCH & FILTER BAR */}
       <div className="mb-6 flex flex-col sm:flex-row gap-4">
         <div className="flex-1 relative">
           <svg className="w-5 h-5 absolute left-3 top-3.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
@@ -115,14 +112,14 @@ const AdminClientTasks = () => {
             {loading ? (
               <tr><td colSpan="5" className="py-10 text-center text-slate-400 font-bold uppercase tracking-widest text-xs">Loading Tasks...</td></tr>
             ) : filteredTasks.length === 0 ? (
-              <tr><td colSpan="5" className="py-10 text-center text-slate-400 font-bold">No tasks match your search criteria.</td></tr>
+              <tr><td colSpan="5" className="py-10 text-center text-slate-400 font-bold uppercase tracking-widest text-xs">No tasks match your search criteria.</td></tr>
             ) : (
               filteredTasks.map((task) => (
                 <tr key={task._id} className="hover:bg-slate-50/50 transition-colors">
                   
                   <td className="py-4 px-6 border-r border-slate-100 align-top">
-                    <p className="font-black text-slate-900 text-sm">{task.title}</p>
-                    <p className="text-[11px] font-black text-[#F97316] uppercase tracking-widest mt-1">
+                    <p className="font-black text-black text-sm">{task.title}</p>
+                    <p className="text-[10px] font-black text-[#F97316] uppercase tracking-widest mt-1">
                       CLIENT: {task.client}
                     </p>
                   </td>
@@ -154,7 +151,6 @@ const AdminClientTasks = () => {
                   <td className="py-4 px-6 text-center align-top">
                     <div className="flex justify-center items-center gap-4">
                       
-                      {/* SAFE NAVIGATION LINKS */}
                       <a
                         href={`/admin/tasks/client/${task._id || task.id}`}
                         className="text-slate-400 hover:text-blue-600 transition-colors cursor-pointer"

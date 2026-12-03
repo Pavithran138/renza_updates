@@ -22,6 +22,7 @@ import TeamDetails from './pages/admin/TeamDetails';
 import AdminProfile from './pages/admin/AdminProfile';
 import AdminTaskDiscussion from './pages/admin/AdminTaskDiscussion';
 import AdminAnnouncements from './pages/admin/AdminAnnouncements';
+import ClientTaskAdd from './pages/admin/ClientTaskAdd'; // The Add Task Page
 import AdminTaskDetails from './pages/admin/AdminTaskDetails'; // The Details Page
 
 // --- MEMBER IMPORTS ---
@@ -35,6 +36,7 @@ import MemberTeamDetails from './pages/member/MemberTeamDetails';
 import MemberTaskDiscussion from './pages/member/MemberTaskDiscussion';
 import MemberProfile from './pages/member/MemberProfile';
 import MemberAnnouncements from './pages/member/MemberAnnouncements';
+import MemberUpdates from './pages/member/MemberUpdates'; // <-- NEW IMPORT ADDED HERE
 
 function App() {
   return (
@@ -61,6 +63,7 @@ function App() {
           <Route path="/admin/tasks/add" element={<TaskAdd />} />
           <Route path="/admin/tasks/company" element={<AdminCompanyTasks />} />
           <Route path="/admin/tasks/client" element={<AdminClientTasks />} />
+          <Route path="/admin/tasks/client/add" element={<ClientTaskAdd />} />
           
           {/* The Task Details & Editing Routes */}
           <Route path="/admin/tasks/company/:id" element={<AdminTaskDetails />} />
@@ -100,6 +103,13 @@ function App() {
           <Route path="/member/team/:id" element={<MemberTeamDetails />} />
           
           <Route path="/member/announcements" element={<MemberAnnouncements />} />
+          
+          {/* <-- NEW ROUTE ADDED HERE --> */}
+          <Route path="/member/my-updates" element={<MemberUpdates />} /> 
+          
+          {/* Keep this old route just in case anything else tries to navigate to it */}
+          <Route path="/member/updates" element={<MemberUpdates />} /> 
+          
           <Route path="/member/chat" element={<MemberChat />} />
         </Route>
       </Routes>

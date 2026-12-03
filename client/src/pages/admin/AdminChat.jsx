@@ -2,288 +2,383 @@ import React, { useState, useEffect, useRef } from 'react';
 import api from '../../api';
 
 const AdminChat = () => {
-  const rawStorage = JSON.parse(sessionStorage.getItem('currentUser')) || {};
-  const currentUser = rawStorage.user || rawStorage.data || rawStorage; 
-  
-  const currentName = String(currentUser.name || currentUser.fullname || currentUser.username || 'Master Admin').trim();
-  const currentId = String(currentUser._id || currentUser.id);
-
-  const [activeChat, setActiveChat] = useState('general'); 
-  const [messages, setMessages] = useState([]);
   const [users, setUsers] = useState([]);
-  const [newMessage, setNewMessage] = useState('');
-  const [loading, setLoading] = useState(true);
-  const chatEndRef = useRef(null);
-
-  // NEW: State for Editing Messages
+  const [messages, setMessages] = useState([]);
+  const [activeChat, setActiveChat] = useState(null);
+  const [messageInput, setMessageInput] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
   const [editingMsgId, setEditingMsgId] = useState(null);
-  const [editingText, setEditingText] = useState('');
+  const [editInput, setEditInput] = useState('');
+
+  const messagesEndRef = useRef(null);
+
+  const rawStorage = JSON.parse(sessionStorage.getItem('currentUser')) || {};
+  const currentUser = rawStorage.user || rawStorage.data || rawStorage;
+  const adminName = String(currentUser.name || currentUser.fullname || currentUser.username || 'Master Admin').trim();
 
   useEffect(() => {
     fetchData();
-    const interval = setInterval(fetchData, 4000); 
+    const interval = setInterval(fetchData, 3000);
     return () => clearInterval(interval);
   }, []);
 
   useEffect(() => {
-    if (!editingMsgId) {
-      chatEndRef.current?.scrollIntoView({ behavior: "auto" });
-    }
-  }, [messages, activeChat, editingMsgId]);
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length, activeChat]);
 
   const fetchData = async () => {
     try {
-      const [msgsRes, usersRes] = await Promise.all([
-        api.get('/messages'),
-        api.get('/users')
+      const [usersRes, msgsRes] = await Promise.all([
+        api.get('/users'),
+        api.get('/messages')
       ]);
-      setMessages(msgsRes.data);
-      setUsers(usersRes.data);
-      setLoading(false);
+
+      const allUsers = usersRes.data.filter(u => u.role !== 'Admin');
+      const allMsgs = msgsRes.data.filter(
+        m => m.recipient !== 'SYSTEM_DAILY_UPDATES' && m.recipient !== 'SYSTEM_ANNOUNCEMENTS'
+      );
+
+      setUsers(allUsers);
+      setMessages(allMsgs);
     } catch (err) {
-      console.error("Failed to fetch chat data", err);
-      setLoading(false);
+      console.error("Failed to load chat data");
     }
   };
 
   const handleSendMessage = async (e) => {
-    e.preventDefault();
-    if (!newMessage.trim()) return;
+    if (e) e.preventDefault();
+    if (!messageInput.trim() || !activeChat) return;
 
-    const recipientName = activeChat === 'general' ? 'general' : activeChat.name;
+    const recipientName = activeChat === 'general' ? 'general' : (activeChat.name || activeChat.username || 'Unknown Member');
+
+    const payload = {
+      text: messageInput.trim(),
+      senderName: adminName,
+      senderRole: 'Admin',
+      recipient: recipientName,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })
+    };
 
     try {
-      await api.post('/messages', {
-        text: newMessage,
-        senderName: currentName,
-        senderRole: 'Admin',
-        recipient: recipientName, 
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })
-      });
-      setNewMessage('');
+      await api.post('/messages', payload);
+      setMessageInput('');
       fetchData();
     } catch (err) {
-      alert("Failed to send message.");
+      console.error("Frontend caught an error from backend:", err);
+      alert(`Database Error: ${err.response?.data?.error || err.message}`);
     }
   };
 
-  // NEW: Delete Message
-  const handleDelete = async (msgId) => {
-    if (!window.confirm("Are you sure you want to delete this message?")) return;
+  const handleStartEdit = (msg) => {
+    setEditingMsgId(msg._id);
+    setEditInput(msg.text);
+  };
+
+  const handleSaveEdit = async (msgId) => {
+    if (!editInput.trim()) return;
+    try {
+      await api.put(`/messages/${msgId}`, { text: editInput.trim() });
+      setEditingMsgId(null);
+      setEditInput('');
+      fetchData();
+    } catch (err) {
+      console.error("Edit failed:", err);
+      alert(`Failed to update message: ${err.response?.data?.error || err.message}`);
+    }
+  };
+
+  const handleDeleteMessage = async (msgId) => {
+    if (!window.confirm("Delete this message?")) return;
     try {
       await api.delete(`/messages/${msgId}`);
+      if (editingMsgId === msgId) {
+        setEditingMsgId(null);
+        setEditInput('');
+      }
       fetchData();
     } catch (err) {
-      alert("Failed to delete message. Did you add registerRoute('messages', Message) to your backend?");
+      console.error("Delete failed:", err);
+      alert(`Failed to delete message: ${err.response?.data?.error || err.message}`);
     }
   };
+  const isDirectMessageWith = (msg, userName) => {
+  const sender = String(msg.senderName || '').trim().toLowerCase();
+  const recipient = String(msg.recipient || '').trim().toLowerCase();
+  const target = String(userName || '').trim().toLowerCase();
+  const admin = adminName.toLowerCase();
 
-  // NEW: Edit Message Setup
-  const startEdit = (msg) => {
-    setEditingMsgId(msg._id);
-    setEditingText(msg.text);
-  };
+  const isToAdmin = recipient === admin || recipient === 'master admin' || recipient === 'admin';
+  const isFromAdmin = sender === admin || sender === 'master admin' || msg.senderRole === 'Admin';
 
-  const cancelEdit = () => {
-    setEditingMsgId(null);
-    setEditingText('');
-  };
+  return (sender === target && isToAdmin) || (isFromAdmin && recipient === target);
+};
 
-  const saveEdit = async (e) => {
-    e.preventDefault();
-    if (!editingText.trim()) return;
-    try {
-      await api.put(`/messages/${editingMsgId}`, { text: editingText });
-      setEditingMsgId(null);
-      setEditingText('');
-      fetchData();
-    } catch (err) {
-      alert("Failed to update message. Did you add registerRoute('messages', Message) to your backend?");
-    }
-  };
+  const getSidebarChats = () => {
+    const chatList = [];
 
-  const getVisibleMessages = () => {
-    if (activeChat === 'general') {
-      return messages.filter(msg => msg.recipient === 'general');
-    }
-    
-    const theirName = String(activeChat.name);
-    const theirId = String(activeChat._id);
+    // 1. Always pin "General Feed" to the top
+    const generalMsgs = messages.filter(m => m.recipient === 'general');
+    const lastGeneralMsg = generalMsgs[generalMsgs.length - 1];
 
-    return messages.filter(msg => {
-      const sender = String(msg.senderName);
-      const rec = String(msg.recipient);
-
-      const iSentIt = (msg.senderRole === 'Admin' && sender === currentName) && 
-                      (rec === theirName || rec === theirId);
-
-      const theySentIt = (sender === theirName) && 
-                         (rec === currentName || rec === currentId);
-
-      return iSentIt || theySentIt;
-    });
-  };
-
-  const getLastMessage = (targetUser) => {
-    const theirName = String(targetUser.name);
-    const theirId = String(targetUser._id);
-
-    const chatHistory = messages.filter(msg => {
-      const sender = String(msg.senderName);
-      const rec = String(msg.recipient);
-
-      const iSentIt = (msg.senderRole === 'Admin' && sender === currentName) && 
-                      (rec === theirName || rec === theirId);
-      const theySentIt = (sender === theirName) && 
-                         (rec === currentName || rec === currentId);
-
-      return iSentIt || theySentIt;
+    chatList.push({
+      id: 'general',
+      name: 'General Feed',
+      subtitle: 'Agency-Wide Channel',
+      initials: 'GF',
+      color: 'bg-black text-white',
+      lastMessageTime: lastGeneralMsg ? new Date(lastGeneralMsg.createdAt).getTime() : 0,
+      displayTime: lastGeneralMsg ? lastGeneralMsg.time : 'Now'
     });
 
-    if (chatHistory.length === 0) return "Start a conversation...";
-    const lastMsg = chatHistory[chatHistory.length - 1];
-    return lastMsg.senderName === currentName ? `You: ${lastMsg.text}` : lastMsg.text;
+    // 2. Format individual user chats
+    const userChats = users.map(user => {
+      const userMsgs = messages.filter(m =>
+        m.recipient !== 'general' &&
+        m.recipient !== 'GLOBAL_CHAT' &&
+        isDirectMessageWith(m, user.name)
+      );
+
+      const lastMsg = userMsgs[userMsgs.length - 1];
+
+      return {
+        id: user._id,
+        name: user.name,
+        subtitle: lastMsg ? lastMsg.text : 'Start a conversation...',
+        initials: user.name.charAt(0).toUpperCase(),
+        color: 'bg-[#e2e8f0] text-slate-700',
+        lastMessageTime: lastMsg ? new Date(lastMsg.createdAt).getTime() : 0,
+        displayTime: lastMsg ? lastMsg.time : ''
+      };
+    });
+
+    // 3. Sort individual users by most recent message time (highest timestamp first)
+    userChats.sort((a, b) => b.lastMessageTime - a.lastMessageTime);
+
+    return [...chatList, ...userChats];
   };
 
-  if (loading) return <div className="p-10 font-bold text-[#F97316] text-center w-full mt-20 text-xl">Loading Messages...</div>;
+  const sidebarChats = getSidebarChats().filter(chat =>
+    chat.name.toLowerCase().includes(searchTerm.toLowerCase())
+  );
 
-  const visibleMessages = getVisibleMessages();
-  const chatUsers = users.filter(u => u.name !== currentName);
+  const activeMessages = messages.filter(m => {
+  if (!activeChat) return false;
+  if (activeChat === 'general') return m.recipient === 'general' || m.recipient === 'GLOBAL_CHAT';
+  return m.recipient !== 'general' && m.recipient !== 'GLOBAL_CHAT' && isDirectMessageWith(m, activeChat.name);
+});
 
   return (
-    <div className="flex h-screen bg-[#F0F2F5] font-sans">
-      
-      {/* Left Sidebar */}
-      <div className="w-[380px] bg-white border-r border-slate-200 flex flex-col z-10 shrink-0">
-        <div className="p-4 border-b border-slate-200 bg-white flex items-center h-[70px] shrink-0">
-          <div className="w-10 h-10 bg-[#F97316] text-white flex items-center justify-center font-black rounded-full mr-4 text-lg">
-            {currentName.charAt(0).toUpperCase()}
+    <div className="flex h-screen bg-[#f0f2f5] font-sans">
+
+      {/* SIDEBAR (Left Panel) */}
+      <div className="w-[350px] bg-white border-r border-slate-200 flex flex-col z-10 shrink-0">
+        <div className="h-16 bg-white border-b border-slate-200 flex items-center px-4 shrink-0">
+          <div className="w-8 h-8 rounded-full bg-[#F97316] text-white flex items-center justify-center font-black text-xs mr-3">
+            AM
           </div>
-          <div><h1 className="text-[17px] font-black text-slate-800 tracking-tight">Messages</h1></div>
+          <h2 className="text-sm font-black text-slate-800">Messages</h2>
         </div>
 
-        <div className="p-2 border-b border-slate-200 bg-white">
-          <div className="bg-[#F0F2F5] rounded-lg flex items-center px-4 py-2">
-            <svg className="w-4 h-4 text-slate-500 mr-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-            <input type="text" placeholder="Search or start new chat" className="bg-transparent border-none outline-none w-full text-sm font-semibold text-slate-700 placeholder-slate-500" />
+        <div className="p-2 border-b border-slate-200 shrink-0">
+          <div className="bg-[#f0f2f5] rounded-lg flex items-center px-3 py-1.5">
+            <svg className="w-4 h-4 text-slate-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+            <input
+              type="text"
+              placeholder="Search or start new chat"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="bg-transparent border-none outline-none text-xs font-semibold text-slate-700 w-full"
+            />
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto bg-white">
-          <div onClick={() => setActiveChat('general')} className={`flex items-center p-3 cursor-pointer border-b border-slate-100 transition-colors ${activeChat === 'general' ? 'bg-[#F0F2F5]' : 'hover:bg-slate-50'}`}>
-            <div className="w-12 h-12 flex items-center justify-center rounded-full mr-4 font-black text-lg bg-black text-white shrink-0">GF</div>
-            <div className="flex-1 min-w-0">
-              <div className="flex justify-between items-baseline mb-1">
-                <h3 className="text-[15px] font-black text-slate-900 truncate">General Feed</h3>
-                <span className="text-[11px] font-bold text-slate-500 shrink-0">Now</span>
+        <div className="flex-1 overflow-y-auto">
+          {sidebarChats.map((chat) => (
+            <div
+              key={chat.id}
+              onClick={() => {
+                setEditingMsgId(null);
+                setEditInput('');
+                setActiveChat(chat.id === 'general' ? 'general' : users.find(u => u._id === chat.id));
+              }}
+              className={`flex items-center px-4 py-3 cursor-pointer transition-colors border-b border-slate-100 ${
+                (activeChat === 'general' && chat.id === 'general') || (activeChat && activeChat._id === chat.id)
+                  ? 'bg-[#f0f2f5]' : 'hover:bg-[#f5f6f6]'
+              }`}
+            >
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-black text-sm shrink-0 mr-3 ${chat.color}`}>
+                {chat.initials}
               </div>
-              <p className="text-[13px] font-semibold text-slate-500 truncate">Agency-Wide Channel</p>
+              <div className="flex-1 min-w-0">
+                <div className="flex justify-between items-baseline mb-0.5">
+                  <h3 className="text-sm font-black text-slate-900 truncate">{chat.name}</h3>
+                  <span className="text-[10px] font-bold text-slate-400 ml-2 shrink-0">{chat.displayTime}</span>
+                </div>
+                <p className="text-xs font-semibold text-slate-500 truncate">{chat.subtitle}</p>
+              </div>
             </div>
-          </div>
-
-          {chatUsers.map(user => {
-            const isActive = activeChat.name === user.name;
-            const isAdmin = user.role === 'Admin' || user.name === 'Master Admin';
-            const lastMsgPreview = getLastMessage(user);
-            return (
-              <div key={user._id} onClick={() => setActiveChat(user)} className={`flex items-center p-3 cursor-pointer border-b border-slate-100 transition-colors ${isActive ? 'bg-[#F0F2F5]' : 'hover:bg-slate-50'}`}>
-                <div className={`w-12 h-12 flex items-center justify-center rounded-full mr-4 text-xl font-black shrink-0 ${isAdmin ? 'bg-amber-100 text-amber-700' : 'bg-slate-200 text-slate-700'}`}>
-                  {user.name.charAt(0).toUpperCase()}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex justify-between items-baseline mb-1">
-                    <h3 className="text-[15px] font-black text-slate-900 truncate">{user.name}</h3>
-                  </div>
-                  <p className="text-[13px] font-semibold text-slate-500 truncate">{lastMsgPreview}</p>
-                </div>
-              </div>
-            );
-          })}
+          ))}
         </div>
       </div>
 
-      {/* Right Chat Window */}
-      <div className="flex-1 flex flex-col relative bg-[#efeae2]">
-        
-        <div className="px-6 h-[70px] bg-white border-b border-slate-200 shrink-0 flex items-center z-10 justify-between">
-           <div className="flex items-center">
-             <div className="w-10 h-10 bg-[#F97316] text-white flex items-center justify-center font-black rounded-full mr-4">
-                {activeChat === 'general' ? '#' : activeChat.name.charAt(0).toUpperCase()}
-             </div>
-             <div>
-               <h2 className="text-[16px] font-black text-slate-900">{activeChat === 'general' ? 'General Feed' : activeChat.name}</h2>
-               <p className="text-[12px] font-bold text-slate-500">{activeChat === 'general' ? 'Agency-Wide Channel' : activeChat.role || 'Member'}</p>
-             </div>
-           </div>
-        </div>
+      {/* MAIN CHAT AREA (Right Panel) */}
+      <div className="flex-1 flex flex-col bg-[#efeae2] relative" style={{ backgroundImage: 'radial-gradient(#d5d7db 1px, transparent 0)', backgroundSize: '20px 20px' }}>
 
-        <div className="flex-1 overflow-y-auto p-8 space-y-4 relative z-10" style={{ backgroundImage: 'radial-gradient(#d5d5d5 1px, transparent 1px)', backgroundSize: '20px 20px' }}>
-          
-          <div className="flex justify-center mb-6">
-            <span className="bg-white px-3 py-1 text-[11px] font-black text-slate-500 rounded-md shadow-sm uppercase tracking-widest">Today</span>
+        {!activeChat ? (
+
+          /* WHATSAPP-STYLE WELCOME SCREEN */
+          <div className="flex-1 flex flex-col items-center justify-center bg-[#f0f2f5] z-20">
+            <div className="max-w-md text-center p-8 bg-white rounded-3xl shadow-sm border border-slate-200">
+              <div className="w-24 h-24 bg-orange-50 rounded-full flex items-center justify-center mx-auto mb-6">
+                <svg className="w-10 h-10 text-[#F97316]" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                </svg>
+              </div>
+              <h2 className="text-2xl font-black text-slate-900 mb-2 tracking-tight">Renza Secure Chat</h2>
+              <p className="text-sm font-bold text-slate-500 leading-relaxed">
+                Select a team member from the sidebar to start a private conversation, or open the General Feed to broadcast a message to the agency.
+              </p>
+            </div>
           </div>
 
-          {visibleMessages.map((msg, idx) => {
-            const isMe = msg.senderRole === 'Admin' && msg.senderName === currentName;
-            const isEditingThis = editingMsgId === msg._id;
-            
-            return (
-              <div key={msg._id || idx} className={`flex ${isMe ? 'justify-end' : 'justify-start'} group w-full`}>
-                
-                {/* ACTION MENU (Appears on Hover outside the bubble) */}
-                {isMe && !isEditingThis && (
-                  <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 mr-2 self-end mb-1">
-                    <button onClick={() => startEdit(msg)} className="p-1.5 bg-white border border-slate-200 text-slate-400 hover:text-[#F97316] hover:border-[#F97316] rounded shadow-sm transition-colors" title="Edit Message">
-                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
-                    </button>
-                    <button onClick={() => handleDelete(msg._id)} className="p-1.5 bg-white border border-slate-200 text-slate-400 hover:text-rose-500 hover:border-rose-500 rounded shadow-sm transition-colors" title="Delete Message">
-                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                    </button>
-                  </div>
-                )}
+        ) : (
 
-                <div className={`max-w-[65%] px-4 py-2 rounded-lg shadow-sm relative ${isMe ? 'bg-[#F97316] text-white rounded-tr-none' : 'bg-white text-slate-800 rounded-tl-none border border-slate-200'}`}>
-                  
-                  {activeChat === 'general' && !isMe && (
-                    <div className="text-[11px] font-black text-[#3949ab] mb-1">{msg.senderName}</div>
-                  )}
-
-                  {isEditingThis ? (
-                    <form onSubmit={saveEdit} className="flex flex-col min-w-[200px] mt-1">
-                      <textarea 
-                        value={editingText} 
-                        onChange={(e) => setEditingText(e.target.value)} 
-                        className="w-full text-sm text-slate-800 p-2 rounded outline-none border border-orange-300 resize-none shadow-inner" 
-                        rows="2" autoFocus 
-                      />
-                      <div className="flex justify-end gap-3 mt-2">
-                        <button type="button" onClick={cancelEdit} className="text-[10px] font-bold uppercase tracking-widest text-orange-200 hover:text-white cursor-pointer">Cancel</button>
-                        <button type="submit" className="px-3 py-1 bg-white text-[#F97316] text-[10px] font-black uppercase tracking-widest rounded shadow-sm hover:bg-emerald-400 hover:text-white transition-colors cursor-pointer">Save</button>
-                      </div>
-                    </form>
-                  ) : (
-                    <div className="flex items-end gap-3">
-                      <p className="text-[14px] font-semibold leading-snug whitespace-pre-wrap">{msg.text}</p>
-                      <span className={`text-[10px] font-bold shrink-0 mb-[-2px] ${isMe ? 'text-orange-200' : 'text-slate-400'}`}>{msg.time} {isMe && '✓✓'}</span>
-                    </div>
-                  )}
-                </div>
+          /* ACTIVE CHAT AREA */
+          <>
+            <div className="h-16 bg-[#f0f2f5] border-b border-slate-200 flex items-center px-4 shrink-0 z-10">
+              <div className={`w-9 h-9 rounded-full flex items-center justify-center font-black text-sm mr-3 ${activeChat === 'general' ? 'bg-[#F97316] text-white' : 'bg-[#e2e8f0] text-slate-700'}`}>
+                {activeChat === 'general' ? '#' : activeChat.name.charAt(0).toUpperCase()}
               </div>
-            );
-          })}
-          <div ref={chatEndRef} />
-        </div>
+              <div>
+                <h2 className="text-sm font-black text-slate-900">{activeChat === 'general' ? 'General Feed' : activeChat.name}</h2>
+                <p className="text-[10px] font-bold text-slate-500">{activeChat === 'general' ? 'Agency-Wide Channel' : activeChat.role || 'Member'}</p>
+              </div>
+            </div>
 
-        <div className="p-4 bg-[#F0F2F5] shrink-0 z-10 flex items-center gap-4">
-          <svg className="w-6 h-6 text-slate-500 cursor-pointer" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" /></svg>
-          <form onSubmit={handleSendMessage} className="flex-1 flex bg-white rounded-lg px-4 py-2 shadow-sm border border-slate-200 items-center">
-            <input type="text" placeholder="Type a message" value={newMessage} onChange={e => setNewMessage(e.target.value)} className="flex-1 bg-transparent border-none outline-none text-[15px] font-semibold text-slate-800" />
-            <button type="submit" className="ml-2 text-slate-400 hover:text-[#F97316] transition-colors cursor-pointer">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>
-            </button>
-          </form>
-        </div>
+            <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4">
+              {activeMessages.length === 0 ? (
+                <div className="flex justify-center mt-10">
+                  <span className="bg-[#fff9c4] text-slate-700 text-[10px] font-bold px-4 py-1.5 rounded-lg shadow-sm">
+                    This is the start of your conversation.
+                  </span>
+                </div>
+              ) : (
+                activeMessages.map((msg, idx) => {
+                  const isMe = msg.senderName === adminName || msg.senderRole === 'Admin';
+                  const isEditing = editingMsgId === msg._id;
 
+                  return (
+                    <div key={msg._id || idx} className={`flex items-center group ${isMe ? 'justify-end' : 'justify-start'}`}>
+                      
+                      {/* External Edit & Delete Buttons (Left of sent bubble) */}
+                      {isMe && !isEditing && (
+                        <div className="flex items-center gap-1.5 mr-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <button
+                            onClick={() => handleStartEdit(msg)}
+                            title="Edit message"
+                            className="w-8 h-8 bg-white border border-slate-200/80 rounded-lg shadow-sm flex items-center justify-center text-slate-400 hover:text-[#F97316] hover:border-slate-300 transition-colors cursor-pointer"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                            </svg>
+                          </button>
+                          <button
+                            onClick={() => handleDeleteMessage(msg._id)}
+                            title="Delete message"
+                            className="w-8 h-8 bg-white border border-slate-200/80 rounded-lg shadow-sm flex items-center justify-center text-slate-400 hover:text-rose-600 hover:border-rose-200 transition-colors cursor-pointer"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Message Bubble */}
+                      <div className={`max-w-[75%] px-4 py-2.5 rounded-2xl shadow-sm ${
+                        isMe ? 'bg-[#F97316] text-white rounded-tr-none' : 'bg-white text-slate-900 rounded-tl-none'
+                      }`}>
+                        {!isMe && activeChat === 'general' && (
+                          <div className="text-[10px] font-black text-[#F97316] mb-0.5">{msg.senderName}</div>
+                        )}
+
+                        {isEditing ? (
+                          <div className="flex flex-col gap-2 min-w-[220px]">
+                            <input
+                              type="text"
+                              value={editInput}
+                              onChange={(e) => setEditInput(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleSaveEdit(msg._id);
+                                if (e.key === 'Escape') setEditingMsgId(null);
+                              }}
+                              autoFocus
+                              className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-900 outline-none"
+                            />
+                            <div className="flex justify-end gap-2">
+                              <button
+                                onClick={() => setEditingMsgId(null)}
+                                className="text-[11px] font-bold text-white/75 hover:text-white cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                onClick={() => handleSaveEdit(msg._id)}
+                                className="text-[11px] font-black bg-white text-[#F97316] px-2.5 py-0.5 rounded hover:bg-slate-100 cursor-pointer"
+                              >
+                                Save
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-end gap-3">
+                            <p className="text-[14px] font-bold leading-snug break-words">{msg.text}</p>
+                            <div className={`text-[10px] font-bold whitespace-nowrap flex items-center gap-0.5 shrink-0 ${
+                              isMe ? 'text-white/80' : 'text-slate-400'
+                            }`}>
+                              <span>{msg.time || new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}</span>
+                              {isMe && (
+                                <svg className="w-3.5 h-3.5 ml-0.5 text-white/90" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" d="M2 13l4 4L16 7M8 13l4 4L22 7" />
+                                </svg>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+              <div ref={messagesEndRef} />
+            </div>
+
+            <div className="bg-[#f0f2f5] p-3 md:p-4 shrink-0 z-10">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Type a message"
+                  value={messageInput}
+                  onChange={(e) => setMessageInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSendMessage();
+                    }
+                  }}
+                  className="flex-1 bg-white border-none rounded-xl px-4 py-3 text-sm font-medium text-slate-800 outline-none shadow-sm focus:ring-2 focus:ring-[#F97316]/20 transition-all"
+                />
+                <button
+                  onClick={handleSendMessage}
+                  disabled={!messageInput.trim()}
+                  className="w-12 h-12 rounded-full bg-[#F97316] text-white flex items-center justify-center hover:bg-orange-600 transition-colors disabled:opacity-50 shadow-sm cursor-pointer"
+                >
+                  <svg className="w-5 h-5 ml-1" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>
+                </button>
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

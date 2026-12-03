@@ -7,7 +7,8 @@ const UserSchema = new mongoose.Schema({
   password: { type: String, required: true },
   role: { type: String, default: 'Member' },
   memberType: { type: String, default: 'Non-Tech' },
-  dateJoined: { type: String, default: '' }
+  dateJoined: { type: String, default: '' }, 
+  dismissedNotifs: { type: Array, default: [] }
 }, { timestamps: true });
 
 const ClientSchema = new mongoose.Schema({
@@ -28,8 +29,6 @@ const TeamSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 // Internal Company Tasks
-// Internal Company Tasks
-// Internal Company Tasks
 const TaskSchema = new mongoose.Schema({
   title: { type: String, required: true },
   description: { type: String },
@@ -37,7 +36,7 @@ const TaskSchema = new mongoose.Schema({
   client: { type: String, default: 'Internal' }, 
   status: { type: String, default: 'Pending' },
   deadline: { type: String, default: '' },
-  comments: [{ // <-- NEW COMMENTS / UPDATES ARRAY
+  comments: [{ 
     text: String,
     author: String,
     link: String,
@@ -53,7 +52,7 @@ const ClientTaskSchema = new mongoose.Schema({
   client: { type: String },
   status: { type: String, default: 'Pending' },
   deadline: { type: String, default: '' },
-  comments: [{ // <-- NEW COMMENTS / UPDATES ARRAY
+  comments: [{ 
     text: String,
     author: String,
     link: String,
@@ -67,7 +66,7 @@ const MessageSchema = new mongoose.Schema({
   senderRole: { type: String, required: true },
   recipient: { type: String, default: 'general' },
   time: { type: String }
-}, { timestamps: true });
+}, { timestamps: true, collection: 'messages' }); // <--- Add this strict collection binding
 
 const User = mongoose.model('User', UserSchema);
 const Client = mongoose.model('Client', ClientSchema);

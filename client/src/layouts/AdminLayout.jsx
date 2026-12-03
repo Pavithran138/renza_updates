@@ -5,25 +5,28 @@ import api from '../api';
 const AdminLayout = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  
+  // Single state for exact mouse hover
   const [isHovered, setIsHovered] = useState(false);
   const [openDropdown, setOpenDropdown] = useState('');
   
   const [taskCount, setTaskCount] = useState({ company: 0, client: 0, updates: 0 });
 
   const handleLogout = () => {
-    sessionStorage.clear();
-    localStorage.clear();
+    sessionStorage.removeItem('currentUser');
+    localStorage.removeItem('user');
+    localStorage.removeItem('currentUser');
     navigate('/');
   };
 
   const toggleDropdown = (name) => {
+    // If not hovered, force hover state on so they can see the dropdown open
     if (!isHovered) setIsHovered(true);
     setOpenDropdown(openDropdown === name ? null : name);
   };
 
   const isActive = (path) => location.pathname === path;
 
-  // Admin Notification Logic
   useEffect(() => {
     const fetchNotifications = async () => {
       try {
@@ -68,7 +71,6 @@ const AdminLayout = () => {
     return () => clearInterval(interval);
   }, [location.pathname]);
 
-  // Sum for the parent dropdown
   const totalTaskNotifications = taskCount.company + taskCount.client;
 
   const NotificationBadge = ({ count }) => {
@@ -81,14 +83,48 @@ const AdminLayout = () => {
   };
 
   return (
-    <div className="flex h-screen w-full font-sans overflow-hidden bg-slate-50">
+    <div className="flex h-screen w-full font-sans overflow-hidden bg-slate-50 relative">
       
+      <style>{`
+        .custom-dark-scrollbar::-webkit-scrollbar {
+          width: 5px;
+        }
+        .custom-dark-scrollbar::-webkit-scrollbar-track {
+          background: #121212; 
+        }
+        .custom-dark-scrollbar::-webkit-scrollbar-thumb {
+          background: #333; 
+          border-radius: 10px;
+        }
+        .custom-dark-scrollbar::-webkit-scrollbar-thumb:hover {
+          background: #555; 
+        }
+        .custom-dark-scrollbar {
+          scrollbar-width: thin;
+          scrollbar-color: #333 #121212;
+        }
+      `}</style>
+
+      {/* 
+        FIXED SPACER: Locks layout, absolutely zero page shifting.
+      */}
+      <div className="shrink-0 w-[72px] h-full hidden md:block" />
+
+      {/* 
+        FLOATING SIDEBAR WITH STRICT HOVER BOUNDARIES 
+        The strict 'w-[72px]' prevents the hover area from bleeding outward.
+      */}
       <aside 
         onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => { setIsHovered(false); setOpenDropdown(''); }}
-        className={`bg-[#121212] text-white flex flex-col h-full transition-all duration-300 ease-in-out border-r border-[#2A2A2A] z-50 relative rounded-none ${isHovered ? 'w-64' : 'w-[72px]'}`}
+        onMouseLeave={() => { 
+          setIsHovered(false); 
+          setOpenDropdown(''); 
+        }}
+        className={`absolute top-0 left-0 bg-[#121212] text-white flex flex-col h-full transition-all duration-300 ease-in-out border-r border-[#2A2A2A] z-50 overflow-hidden ${isHovered ? 'w-64 shadow-2xl' : 'w-[72px]'}`}
       >
-        <div className="p-4 pt-6 flex items-center h-24 shrink-0 whitespace-nowrap overflow-hidden min-w-[256px]">
+        
+        {/* LOGO HEADER */}
+        <div className="p-4 pt-6 flex items-center h-[72px] shrink-0 whitespace-nowrap min-w-[256px]">
           <div className="w-10 h-10 bg-[#F97316] text-black font-black flex items-center justify-center rounded-none shrink-0 shadow-md">AM</div>
           <div className={`ml-4 transition-opacity duration-300 flex-1 flex justify-between items-center ${isHovered ? 'opacity-100' : 'opacity-0'}`}>
             <div>
@@ -98,7 +134,8 @@ const AdminLayout = () => {
           </div>
         </div>
 
-        <nav className="flex-1 py-4 overflow-y-auto overflow-x-hidden no-scrollbar space-y-1">
+        {/* MAIN NAVIGATION */}
+        <nav className="flex-1 py-4 overflow-y-auto overflow-x-hidden space-y-1 custom-dark-scrollbar">
           
           <div onClick={() => navigate('/admin/home')} className={`flex items-center px-6 py-4 cursor-pointer transition-colors whitespace-nowrap rounded-none ${isActive('/admin/home') ? 'bg-[#2A2A2A] border-l-4 border-[#F97316]' : 'border-l-4 border-transparent hover:bg-[#2A2A2A]/50'}`}>
              <svg className={`w-5 h-5 shrink-0 ${isActive('/admin/home') ? 'text-[#F97316]' : 'text-gray-400'}`} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
@@ -114,7 +151,6 @@ const AdminLayout = () => {
              </span>
           </div>
 
-          {/* LIVE UPDATES (WITH NOTIFICATION BADGE) */}
           <div onClick={() => navigate('/admin/updates')} className={`flex items-center justify-between px-6 py-4 cursor-pointer transition-colors whitespace-nowrap rounded-none ${isActive('/admin/updates') ? 'bg-[#2A2A2A] border-l-4 border-[#F97316]' : 'border-l-4 border-transparent hover:bg-[#2A2A2A]/50'}`}>
             <div className="flex items-center">
               <div className="relative">
@@ -147,7 +183,6 @@ const AdminLayout = () => {
              </span>
           </div>
 
-          {/* TASK PIPELINE (WITH NOTIFICATION BADGE) */}
           <div className="flex flex-col w-full rounded-none">
             <div onClick={() => toggleDropdown('Tasks')} className={`flex items-center justify-between px-6 py-4 cursor-pointer transition-colors whitespace-nowrap rounded-none border-l-4 ${openDropdown === 'Tasks' || location.pathname.includes('/admin/tasks') ? 'bg-[#2A2A2A] border-[#F97316]' : 'border-transparent hover:bg-[#2A2A2A]/50'}`}>
               <div className="flex items-center">
@@ -207,13 +242,16 @@ const AdminLayout = () => {
 
         </nav>
 
-        <div onClick={handleLogout} className="p-6 border-t border-[#2A2A2A] flex items-center cursor-pointer hover:bg-rose-500 transition-colors whitespace-nowrap overflow-hidden shrink-0 group rounded-none">
-          <svg className="w-5 h-5 shrink-0 text-gray-400 group-hover:text-white transition-colors" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
-          <span className={`ml-4 text-[13px] font-black uppercase tracking-wider text-gray-400 group-hover:text-white transition-all duration-300 ${isHovered ? 'opacity-100' : 'opacity-0'}`}>Logout</span>
+        {/* LOGOUT BUTTON ONLY */}
+        <div className="mt-auto border-t border-[#2A2A2A] flex flex-col shrink-0">
+          <div onClick={handleLogout} className="p-6 flex items-center cursor-pointer hover:bg-rose-500 transition-colors whitespace-nowrap overflow-hidden shrink-0 group rounded-none">
+            <svg className="w-5 h-5 shrink-0 text-gray-400 group-hover:text-white transition-colors" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+            <span className={`ml-4 text-[13px] font-black uppercase tracking-wider text-gray-400 group-hover:text-white transition-all duration-300 ${isHovered ? 'opacity-100' : 'opacity-0'}`}>Logout</span>
+          </div>
         </div>
       </aside>
 
-      <main className="flex-1 overflow-y-auto h-screen bg-slate-50">
+      <main className="flex-1 overflow-y-auto h-screen bg-slate-50 w-full relative">
         <Outlet />
       </main>
     </div>
