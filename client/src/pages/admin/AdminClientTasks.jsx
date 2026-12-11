@@ -12,6 +12,15 @@ const AdminClientTasks = () => {
 
   useEffect(() => {
     fetchTasks();
+
+    const interval = setInterval(fetchTasks, 3000);
+    const handleFocus = () => fetchTasks();
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', handleFocus);
+    };
   }, []);
 
   const fetchTasks = async () => {
@@ -35,30 +44,21 @@ const AdminClientTasks = () => {
     }
   };
 
-  const handleStatusChange = async (task, newStatus) => {
-    try {
-      await api.put(`/clienttasks/${task._id}`, { status: newStatus });
-      fetchTasks();
-    } catch (err) {
-      alert("Failed to update status.");
-    }
-  };
-
   const filteredTasks = tasks.filter(task => {
     const searchLower = searchTerm.toLowerCase();
-    const matchesSearch = 
+    const matchesSearch =
       (task.title || '').toLowerCase().includes(searchLower) ||
       (task.assignedTo || '').toLowerCase().includes(searchLower) ||
       (task.client || '').toLowerCase().includes(searchLower);
-    
+
     const matchesStatus = statusFilter === 'All' || task.status === statusFilter;
-    
+
     return matchesSearch && matchesStatus;
   });
 
   return (
     <div className="p-6 sm:p-10 w-full mx-auto font-sans text-slate-800 bg-[#F4F6F8] min-h-screen">
-      
+
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
         <div>
           <h1 className="text-3xl font-black text-black tracking-tight">Client Tasks</h1>
@@ -74,17 +74,17 @@ const AdminClientTasks = () => {
 
       <div className="mb-6 flex flex-col sm:flex-row gap-4">
         <div className="flex-1 relative">
-          <svg className="w-5 h-5 absolute left-3 top-3.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-          <input 
-            type="text" 
-            placeholder="Search by title, assignee, or client name..." 
+          <svg className="w-5 h-5 absolute left-3 top-3.5 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+          <input
+            type="text"
+            placeholder="Search by title, assignee, or client name..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full bg-white border border-slate-300 py-3 pl-10 pr-4 text-sm font-bold text-slate-800 outline-none focus:border-[#F97316] rounded-none shadow-sm transition-colors"
           />
         </div>
         <div className="w-full sm:w-56">
-          <select 
+          <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="w-full bg-white border border-slate-300 p-3 text-sm font-bold text-slate-800 outline-none focus:border-[#F97316] rounded-none shadow-sm cursor-pointer transition-colors"
@@ -116,41 +116,40 @@ const AdminClientTasks = () => {
             ) : (
               filteredTasks.map((task) => (
                 <tr key={task._id} className="hover:bg-slate-50/50 transition-colors">
-                  
+
                   <td className="py-4 px-6 border-r border-slate-100 align-top">
                     <p className="font-black text-black text-sm">{task.title}</p>
                     <p className="text-[10px] font-black text-[#F97316] uppercase tracking-widest mt-1">
                       CLIENT: {task.client}
                     </p>
                   </td>
-                  
+
                   <td className="py-4 px-6 border-r border-slate-100 align-top">
                     <span className="font-bold text-slate-700 text-xs uppercase tracking-wider">{task.assignedTo || 'Unassigned'}</span>
                   </td>
-                  
+
                   <td className="py-4 px-6 border-r border-slate-100 text-center align-top">
                     <span className="text-xs font-bold text-slate-600">{task.deadline || 'None'}</span>
                   </td>
-                  
+
+                  {/* READ-ONLY STATUS BADGE */}
                   <td className="py-4 px-6 border-r border-slate-100 text-center align-top">
-                    <select
-                      value={task.status}
-                      onChange={(e) => handleStatusChange(task, e.target.value)}
-                      className={`w-full max-w-[130px] mx-auto p-2 text-[9px] font-black uppercase tracking-widest border rounded-none cursor-pointer outline-none transition-colors ${
-                        task.status === 'Completed' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
-                        task.status === 'In Progress' ? 'bg-blue-50 text-blue-600 border-blue-200' :
-                        'bg-slate-50 text-slate-600 border-slate-200'
+                    <span
+                      className={`inline-block w-full max-w-[130px] mx-auto py-2 px-3 text-[9px] font-black uppercase tracking-widest border rounded-none select-none ${
+                        task.status === 'Completed'
+                          ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
+                          : task.status === 'In Progress'
+                          ? 'bg-blue-50 text-blue-600 border-blue-200'
+                          : 'bg-slate-50 text-slate-600 border-slate-200'
                       }`}
                     >
-                      <option value="Pending">Pending</option>
-                      <option value="In Progress">In Progress</option>
-                      <option value="Completed">Completed</option>
-                    </select>
+                      {task.status || 'Pending'}
+                    </span>
                   </td>
-                  
+
                   <td className="py-4 px-6 text-center align-top">
                     <div className="flex justify-center items-center gap-4">
-                      
+
                       <a
                         href={`/admin/tasks/client/${task._id || task.id}`}
                         className="text-slate-400 hover:text-blue-600 transition-colors cursor-pointer"
@@ -158,7 +157,7 @@ const AdminClientTasks = () => {
                       >
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
                       </a>
-                      
+
                       <a
                         href={`/admin/tasks/discussion/client/${task._id || task.id}`}
                         className="text-slate-400 hover:text-[#F97316] transition-colors cursor-pointer flex items-center gap-1"
