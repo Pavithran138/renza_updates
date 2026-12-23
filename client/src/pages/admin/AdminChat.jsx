@@ -15,6 +15,26 @@ const AdminChat = () => {
   const rawStorage = JSON.parse(sessionStorage.getItem('currentUser')) || {};
   const currentUser = rawStorage.user || rawStorage.data || rawStorage;
   const adminName = String(currentUser.name || currentUser.fullname || currentUser.username || 'Master Admin').trim();
+  const chatReadStorageKey = 'chatLastRead_admin';
+
+  const [lastReadMap, setLastReadMap] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(chatReadStorageKey)) || {};
+    } catch {
+      return {};
+    }
+  });
+
+  const markChatAsRead = (chatKey) => {
+    if (!chatKey) return;
+    const key = String(chatKey).trim().toLowerCase();
+    setLastReadMap(prev => {
+      const updated = { ...prev, [key]: Date.now() };
+      localStorage.setItem(chatReadStorageKey, JSON.stringify(updated));
+      window.dispatchEvent(new Event('chatReadUpdated'));
+      return updated;
+    });
+  };
 
   useEffect(() => {
     fetchData();
@@ -25,6 +45,12 @@ const AdminChat = () => {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, activeChat]);
+
+  useEffect(() => {
+    if (!activeChat) return;
+    const key = activeChat === 'general' ? 'general' : String(activeChat.name || '').trim().toLowerCase();
+    markChatAsRead(key);
+  }, [activeChat, messages.length]);
 
   const fetchData = async () => {
     try {
@@ -101,33 +127,45 @@ const AdminChat = () => {
       alert(`Failed to delete message: ${err.response?.data?.error || err.message}`);
     }
   };
+
+  const isSentByAdmin = (msg) => {
+    const sender = String(msg.senderName || '').trim().toLowerCase();
+    return sender === adminName.toLowerCase() || sender === 'master admin' || msg.senderRole === 'Admin';
+  };
+
   const isDirectMessageWith = (msg, userName) => {
-  const sender = String(msg.senderName || '').trim().toLowerCase();
-  const recipient = String(msg.recipient || '').trim().toLowerCase();
-  const target = String(userName || '').trim().toLowerCase();
-  const admin = adminName.toLowerCase();
+    const sender = String(msg.senderName || '').trim().toLowerCase();
+    const recipient = String(msg.recipient || '').trim().toLowerCase();
+    const target = String(userName || '').trim().toLowerCase();
+    const admin = adminName.toLowerCase();
 
-  const isToAdmin = recipient === admin || recipient === 'master admin' || recipient === 'admin';
-  const isFromAdmin = sender === admin || sender === 'master admin' || msg.senderRole === 'Admin';
+    const isToAdmin = recipient === admin || recipient === 'master admin' || recipient === 'admin';
+    const isFromAdmin = isSentByAdmin(msg);
 
-  return (sender === target && isToAdmin) || (isFromAdmin && recipient === target);
-};
+    return (sender === target && isToAdmin) || (isFromAdmin && recipient === target);
+  };
 
   const getSidebarChats = () => {
     const chatList = [];
 
     // 1. Always pin "General Feed" to the top
-    const generalMsgs = messages.filter(m => m.recipient === 'general');
+    const generalMsgs = messages.filter(m => m.recipient === 'general' || m.recipient === 'GLOBAL_CHAT');
     const lastGeneralMsg = generalMsgs[generalMsgs.length - 1];
+    const generalLastRead = lastReadMap['general'] || 0;
+    const generalUnread = generalMsgs.filter(m => {
+      const msgTime = new Date(m.createdAt || 0).getTime();
+      return !isSentByAdmin(m) && msgTime > generalLastRead;
+    }).length;
 
     chatList.push({
       id: 'general',
       name: 'General Feed',
-      subtitle: 'Agency-Wide Channel',
+      subtitle: lastGeneralMsg ? lastGeneralMsg.text : 'Agency-Wide Channel',
       initials: 'GF',
       color: 'bg-black text-white',
       lastMessageTime: lastGeneralMsg ? new Date(lastGeneralMsg.createdAt).getTime() : 0,
-      displayTime: lastGeneralMsg ? lastGeneralMsg.time : 'Now'
+      displayTime: lastGeneralMsg ? lastGeneralMsg.time : 'Now',
+      unreadCount: activeChat === 'general' ? 0 : generalUnread
     });
 
     // 2. Format individual user chats
@@ -139,6 +177,14 @@ const AdminChat = () => {
       );
 
       const lastMsg = userMsgs[userMsgs.length - 1];
+      const userKey = String(user.name || '').trim().toLowerCase();
+      const userLastRead = lastReadMap[userKey] || 0;
+      const unreadCount = userMsgs.filter(m => {
+        const msgTime = new Date(m.createdAt || 0).getTime();
+        return !isSentByAdmin(m) && msgTime > userLastRead;
+      }).length;
+
+      const isCurrentlyOpen = activeChat && activeChat !== 'general' && activeChat._id === user._id;
 
       return {
         id: user._id,
@@ -147,11 +193,12 @@ const AdminChat = () => {
         initials: user.name.charAt(0).toUpperCase(),
         color: 'bg-[#e2e8f0] text-slate-700',
         lastMessageTime: lastMsg ? new Date(lastMsg.createdAt).getTime() : 0,
-        displayTime: lastMsg ? lastMsg.time : ''
+        displayTime: lastMsg ? lastMsg.time : '',
+        unreadCount: isCurrentlyOpen ? 0 : unreadCount
       };
     });
 
-    // 3. Sort individual users by most recent message time (highest timestamp first)
+    // 3. Sort individual users by most recent message time
     userChats.sort((a, b) => b.lastMessageTime - a.lastMessageTime);
 
     return [...chatList, ...userChats];
@@ -162,10 +209,10 @@ const AdminChat = () => {
   );
 
   const activeMessages = messages.filter(m => {
-  if (!activeChat) return false;
-  if (activeChat === 'general') return m.recipient === 'general' || m.recipient === 'GLOBAL_CHAT';
-  return m.recipient !== 'general' && m.recipient !== 'GLOBAL_CHAT' && isDirectMessageWith(m, activeChat.name);
-});
+    if (!activeChat) return false;
+    if (activeChat === 'general') return m.recipient === 'general' || m.recipient === 'GLOBAL_CHAT';
+    return m.recipient !== 'general' && m.recipient !== 'GLOBAL_CHAT' && isDirectMessageWith(m, activeChat.name);
+  });
 
   return (
     <div className="flex h-screen bg-[#f0f2f5] font-sans">
@@ -199,7 +246,9 @@ const AdminChat = () => {
               onClick={() => {
                 setEditingMsgId(null);
                 setEditInput('');
-                setActiveChat(chat.id === 'general' ? 'general' : users.find(u => u._id === chat.id));
+                const nextChat = chat.id === 'general' ? 'general' : users.find(u => u._id === chat.id);
+                setActiveChat(nextChat);
+                markChatAsRead(chat.id === 'general' ? 'general' : chat.name);
               }}
               className={`flex items-center px-4 py-3 cursor-pointer transition-colors border-b border-slate-100 ${
                 (activeChat === 'general' && chat.id === 'general') || (activeChat && activeChat._id === chat.id)
@@ -212,9 +261,20 @@ const AdminChat = () => {
               <div className="flex-1 min-w-0">
                 <div className="flex justify-between items-baseline mb-0.5">
                   <h3 className="text-sm font-black text-slate-900 truncate">{chat.name}</h3>
-                  <span className="text-[10px] font-bold text-slate-400 ml-2 shrink-0">{chat.displayTime}</span>
+                  <span className={`text-[10px] font-bold ml-2 shrink-0 ${chat.unreadCount > 0 ? 'text-[#F97316]' : 'text-slate-400'}`}>
+                    {chat.displayTime}
+                  </span>
                 </div>
-                <p className="text-xs font-semibold text-slate-500 truncate">{chat.subtitle}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className={`text-xs truncate ${chat.unreadCount > 0 ? 'font-bold text-slate-800' : 'font-semibold text-slate-500'}`}>
+                    {chat.subtitle}
+                  </p>
+                  {chat.unreadCount > 0 && (
+                    <span className="bg-[#F97316] text-white text-[10px] font-black min-w-[20px] h-5 px-1.5 rounded-full flex items-center justify-center shrink-0">
+                      {chat.unreadCount > 99 ? '99+' : chat.unreadCount}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           ))}
@@ -225,8 +285,6 @@ const AdminChat = () => {
       <div className="flex-1 flex flex-col bg-[#efeae2] relative" style={{ backgroundImage: 'radial-gradient(#d5d7db 1px, transparent 0)', backgroundSize: '20px 20px' }}>
 
         {!activeChat ? (
-
-          /* WHATSAPP-STYLE WELCOME SCREEN */
           <div className="flex-1 flex flex-col items-center justify-center bg-[#f0f2f5] z-20">
             <div className="max-w-md text-center p-8 bg-white rounded-3xl shadow-sm border border-slate-200">
               <div className="w-24 h-24 bg-orange-50 rounded-full flex items-center justify-center mx-auto mb-6">
@@ -240,10 +298,7 @@ const AdminChat = () => {
               </p>
             </div>
           </div>
-
         ) : (
-
-          /* ACTIVE CHAT AREA */
           <>
             <div className="h-16 bg-[#f0f2f5] border-b border-slate-200 flex items-center px-4 shrink-0 z-10">
               <div className={`w-9 h-9 rounded-full flex items-center justify-center font-black text-sm mr-3 ${activeChat === 'general' ? 'bg-[#F97316] text-white' : 'bg-[#e2e8f0] text-slate-700'}`}>
@@ -264,13 +319,12 @@ const AdminChat = () => {
                 </div>
               ) : (
                 activeMessages.map((msg, idx) => {
-                  const isMe = msg.senderName === adminName || msg.senderRole === 'Admin';
+                  const isMe = isSentByAdmin(msg);
                   const isEditing = editingMsgId === msg._id;
 
                   return (
                     <div key={msg._id || idx} className={`flex items-center group ${isMe ? 'justify-end' : 'justify-start'}`}>
-                      
-                      {/* External Edit & Delete Buttons (Left of sent bubble) */}
+
                       {isMe && !isEditing && (
                         <div className="flex items-center gap-1.5 mr-2 opacity-0 group-hover:opacity-100 transition-opacity">
                           <button
@@ -294,7 +348,6 @@ const AdminChat = () => {
                         </div>
                       )}
 
-                      {/* Message Bubble */}
                       <div className={`max-w-[75%] px-4 py-2.5 rounded-2xl shadow-sm ${
                         isMe ? 'bg-[#F97316] text-white rounded-tr-none' : 'bg-white text-slate-900 rounded-tl-none'
                       }`}>

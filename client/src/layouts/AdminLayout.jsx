@@ -10,7 +10,7 @@ const AdminLayout = () => {
   const [isPinned, setIsPinned] = useState(false);
   const [suppressHover, setSuppressHover] = useState(false);
   const [openDropdown, setOpenDropdown] = useState('');
-  const [taskCount, setTaskCount] = useState({ company: 0, client: 0, updates: 0 });
+  const [taskCount, setTaskCount] = useState({ company: 0, client: 0, updates: 0,chat:0 });
 
   const isExpanded = isPinned || isHovered;
 
@@ -49,7 +49,11 @@ const AdminLayout = () => {
 
   const isActive = (path) => location.pathname === path;
 
-  useEffect(() => {
+useEffect(() => {
+    const rawStorage = JSON.parse(sessionStorage.getItem('currentUser')) || {};
+    const currentUser = rawStorage.user || rawStorage.data || rawStorage;
+    const adminNameLower = String(currentUser.name || currentUser.fullname || currentUser.username || 'Master Admin').trim().toLowerCase();
+
     const fetchNotifications = async () => {
       try {
         const [compTasksRes, cliTasksRes, msgsRes] = await Promise.all([
@@ -60,6 +64,7 @@ const AdminLayout = () => {
 
         const storageKey = `adminLastReadTime_master`;
         const lastRead = JSON.parse(localStorage.getItem(storageKey)) || { company: 0, client: 0, updates: 0 };
+        const chatLastRead = JSON.parse(localStorage.getItem('chatLastRead_admin')) || {};
 
         const now = Date.now();
         if (location.pathname.includes('/admin/tasks/company')) lastRead.company = now;
@@ -68,7 +73,7 @@ const AdminLayout = () => {
 
         localStorage.setItem(storageKey, JSON.stringify(lastRead));
 
-        let unreadCompany = 0; let unreadClient = 0; let unreadUpdates = 0;
+        let unreadCompany = 0; let unreadClient = 0; let unreadUpdates = 0; let unreadChat = 0;
 
         compTasksRes.data.forEach(task => {
           if (new Date(task.updatedAt || task.createdAt || 0).getTime() > lastRead.company) unreadCompany++;
@@ -77,20 +82,36 @@ const AdminLayout = () => {
           if (new Date(task.updatedAt || task.createdAt || 0).getTime() > lastRead.client) unreadClient++;
         });
         msgsRes.data.forEach(msg => {
+          const msgTime = new Date(msg.createdAt || 0).getTime();
           if (msg.recipient === 'SYSTEM_DAILY_UPDATES' || msg.recipient === 'SYSTEM_ANNOUNCEMENTS') {
-            if (new Date(msg.createdAt || 0).getTime() > lastRead.updates) unreadUpdates++;
+            if (msgTime > lastRead.updates) unreadUpdates++;
+          } else {
+            const sender = String(msg.senderName || '').trim().toLowerCase();
+            const recipient = String(msg.recipient || '').trim().toLowerCase();
+            const isFromAdmin = sender === adminNameLower || sender === 'master admin' || msg.senderRole === 'Admin';
+            if (isFromAdmin) return;
+
+            if (recipient === 'general' || recipient === 'global_chat') {
+              if (msgTime > (chatLastRead['general'] || 0)) unreadChat++;
+            } else if (recipient === adminNameLower || recipient === 'master admin' || recipient === 'admin') {
+              if (msgTime > (chatLastRead[sender] || 0)) unreadChat++;
+            }
           }
         });
 
-        setTaskCount({ company: unreadCompany, client: unreadClient, updates: unreadUpdates });
+        setTaskCount({ company: unreadCompany, client: unreadClient, updates: unreadUpdates, chat: unreadChat });
       } catch (err) {
         console.error("Failed to fetch notifications", err);
       }
     };
 
     fetchNotifications();
-    const interval = setInterval(fetchNotifications, 5000);
-    return () => clearInterval(interval);
+    const interval = setInterval(fetchNotifications, 3000);
+    window.addEventListener('chatReadUpdated', fetchNotifications);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('chatReadUpdated', fetchNotifications);
+    };
   }, [location.pathname]);
 
   const totalTaskNotifications = taskCount.company + taskCount.client;
@@ -262,11 +283,22 @@ const AdminLayout = () => {
             </span>
           </div>
 
-          <div onClick={() => handleNavigate('/admin/chat')} className={`flex items-center px-6 py-4 cursor-pointer transition-colors whitespace-nowrap rounded-none ${isActive('/admin/chat') ? 'bg-[#2A2A2A] border-l-4 border-[#F97316]' : 'border-l-4 border-transparent hover:bg-[#2A2A2A]/50'}`}>
-            <svg className={`w-5 h-5 shrink-0 ${isActive('/admin/chat') ? 'text-[#F97316]' : 'text-gray-400'}`} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>
-            <span className={`ml-4 text-[13px] font-black uppercase tracking-wider text-gray-400 transition-opacity duration-300 ${isExpanded ? 'opacity-100' : 'opacity-0 hidden'}`}>
-              Global Chat
-            </span>
+          <div onClick={() => handleNavigate('/admin/chat')} className={`flex items-center justify-between px-6 py-4 cursor-pointer transition-colors whitespace-nowrap rounded-none ${isActive('/admin/chat') ? 'bg-[#2A2A2A] border-l-4 border-[#F97316]' : 'border-l-4 border-transparent hover:bg-[#2A2A2A]/50'}`}>
+            <div className="flex items-center">
+              <div className="relative">
+                <svg className={`w-5 h-5 shrink-0 ${isActive('/admin/chat') ? 'text-[#F97316]' : 'text-gray-400'}`} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>
+                {!isExpanded && taskCount.chat > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#F97316] opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-[#F97316]"></span>
+                  </span>
+                )}
+              </div>
+              <span className={`ml-4 text-[13px] font-black uppercase tracking-wider text-gray-400 transition-opacity duration-300 ${isExpanded ? 'opacity-100' : 'opacity-0 hidden'}`}>
+                Global Chat
+              </span>
+            </div>
+            <NotificationBadge count={taskCount.chat} />
           </div>
 
           <div onClick={() => handleNavigate('/admin/profile')} className={`flex items-center px-6 py-4 cursor-pointer transition-colors whitespace-nowrap rounded-none ${isActive('/admin/profile') ? 'bg-[#2A2A2A] border-l-4 border-[#F97316]' : 'border-l-4 border-transparent hover:bg-[#2A2A2A]/50'}`}>
